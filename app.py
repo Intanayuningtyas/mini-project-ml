@@ -1,7 +1,45 @@
-import streamlit as st, pandas as pd, joblib
+import streamlit as st, pandas as pd, numpy as np
 import matplotlib.pyplot as plt
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.impute import SimpleImputer
+from sklearn.ensemble import GradientBoostingRegressor
+from sklearn.inspection import permutation_importance
+from sklearn.metrics import mean_squared_error
+
 st.set_page_config(page_title="Prediksi Nilai Ujian", layout="centered")
-a = joblib.load("model.joblib")
+
+
+@st.cache_resource(show_spinner="Menyiapkan model...")
+def load_model():
+    # Model dilatih ulang saat aplikasi dimulai (parameter terbaik hasil tuning),
+    # sehingga tidak bergantung pada versi scikit-learn yang dipakai saat membuat model.joblib
+    df = pd.read_csv("student_habits_performance.csv").drop(columns="student_id")
+    df["parental_education_level"] = df["parental_education_level"].fillna("Unknown")
+    df["screen_hours"] = df["social_media_hours"] + df["netflix_hours"]
+    X, y = df.drop(columns="exam_score"), df["exam_score"]
+    num_cols = X.select_dtypes("number").columns.tolist()
+    cat_cols = X.select_dtypes(exclude="number").columns.tolist()
+    Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=42)
+    pre = ColumnTransformer([
+        ("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("sc", StandardScaler())]), num_cols),
+        ("cat", OneHotEncoder(drop="first", handle_unknown="ignore"), cat_cols)])
+    model = Pipeline([("pre", pre), ("m", GradientBoostingRegressor(
+        n_estimators=200, learning_rate=0.1, max_depth=2, random_state=42))]).fit(Xtr, ytr)
+    pred = model.predict(Xte)
+    pi = permutation_importance(model, Xte, yte, n_repeats=10, random_state=42,
+                                scoring="neg_root_mean_squared_error")
+    imp = pd.Series(pi.importances_mean, index=X.columns).sort_values().tail(8)
+    return {"model": model, "name": "Gradient Boosting", "num_cols": num_cols, "cat_cols": cat_cols,
+            "defaults": {c: float(X[c].median()) for c in num_cols},
+            "cats": {c: sorted(X[c].unique().tolist()) for c in cat_cols},
+            "rmse": float(np.sqrt(mean_squared_error(yte, pred))),
+            "y_test": yte.values, "y_pred": pred, "importance": imp}
+
+
+a = load_model()
 st.title("Prediksi Nilai Ujian Mahasiswa")
 st.caption(f"Model: {a['name']} | Rata-rata galat (RMSE): {a['rmse']:.2f} poin")
 
