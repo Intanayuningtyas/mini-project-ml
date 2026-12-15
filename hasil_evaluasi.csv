@@ -1,0 +1,4 @@
+Model,Best Params,CV RMSE,MAE,RMSE,R2
+Gradient Boosting,"{'learning_rate': 0.1, 'max_depth': 2, 'n_estimators': 200}",5.672,4.443,5.35,0.888
+Random Forest,"{'n_estimators': 100, 'min_samples_leaf': 1, 'max_depth': None}",6.435,4.974,6.128,0.854
+Decision Tree,"{'max_depth': 10, 'min_samples_leaf': 10, 'min_samples_split': 2}",8.375,6.514,8.199,0.738
